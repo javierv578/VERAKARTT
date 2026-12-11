@@ -9,7 +9,7 @@ export class AudioFX {
     this.ctx = null;
     this.muted = false;
     this.ready = false;
-    // Música de carrera (archivo audio/cancion-carrera.m4a). Se silencia aparte con el botón 🎵 / tecla N.
+    // Música de carrera (archivo audio/cancion-<personaje>.m4a). Se silencia aparte con el botón 🎵 / tecla N.
     this.musicMuted = false;
     this.music = null;
     this.musicVolume = 0.5;
@@ -19,13 +19,24 @@ export class AudioFX {
   _ensureMusic() {
     if (this.music) return this.music;
     try {
-      const a = new Audio('audio/cancion-carrera.m4a');
+      const a = new Audio(this.musicSrc || 'audio/cancion-v16.m4a');
       a.loop = true;
       a.preload = 'auto';
       a.volume = this.musicVolume;
       this.music = a;
     } catch (e) { this.music = null; }
     return this.music;
+  }
+
+  /** Elige la canción según el personaje (se cambia solo si es distinta a la actual). */
+  setMusicTrack(src) {
+    if (!src || src === this.musicSrc) return;
+    this.musicSrc = src;
+    if (this.music) {
+      this.music.pause();
+      this.music.src = src;
+      this.music.load();
+    }
   }
 
   _syncMusicMute() {

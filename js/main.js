@@ -35,9 +35,9 @@ const CONFIG = {
 
 // Personajes seleccionables. Cada uno carga su propio archivo .glb (en la raíz del proyecto).
 const CHARACTERS = [
-  { id: 'javier', name: 'Javier Vera', url: 'kart.glb',   tagline: 'El piloto de la casa · barril y estilo' },
-  { id: 'cangri', name: 'Cangri',      url: 'cangri.glb', tagline: 'Camioneta roja 4x4 · potencia bruta' },
-  { id: 'v16',    name: 'Vera V16',    url: 'vera-v16.glb', tagline: 'El nuevo bólido · velocidad y estilo' },
+  { id: 'javier', name: 'Javier Vera', url: 'kart.glb',   music: 'audio/cancion-javier.m4a', tagline: 'El piloto de la casa · barril y estilo' },
+  { id: 'cangri', name: 'Cangri',      url: 'cangri.glb', music: 'audio/cancion-cangri.m4a', tagline: 'Camioneta roja 4x4 · potencia bruta' },
+  { id: 'v16',    name: 'Vera V16',    url: 'vera-v16.glb', music: 'audio/cancion-v16.m4a', tagline: 'El nuevo bólido · velocidad y estilo' },
 ];
 
 const RIVALS = [
@@ -797,6 +797,7 @@ function startRace() {
   audio.init();
   audio.resume();
   audio.setMusicMuted(!store.music);
+  audio.setMusicTrack(available[selected].music);   // cada personaje tiene su canción
   audio.playMusic();                       // la canción suena durante la carrera
   tryFullscreenLandscape();
   hideAllScreens();
@@ -1089,6 +1090,7 @@ function beginRace() {
   // solo permiten reproducir audio si empieza desde un gesto. En modo online la salida llega más tarde.
   audio.init();
   audio.setMusicMuted(!store.music);
+  audio.setMusicTrack(available[selected].music);
   audio.playMusic();
   if (!net.requestStart()) startRace();
 }
@@ -1195,7 +1197,7 @@ window.__VERA_KART__ = {
   get worldId() { return worldDef.id; },
   items, setWorld, renderer, scene, camera, sun, hemi, headlight,
   controls,
-  net,
+  net, audio, goToMenu,
   startRace,
   selectCharacter,
   // avanza la simulación sin dibujar (solo para pruebas automáticas)
