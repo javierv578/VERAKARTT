@@ -34,16 +34,19 @@ export class AudioFX {
 
   /** Empieza (o reanuda) la canción; debe llamarse desde un gesto del usuario (botón ¡A CORRER!). */
   playMusic() {
+    this._musicWanted = true;
     const a = this._ensureMusic();
     if (!a) return;
     this._syncMusicMute();
+    if (!a.paused) return;
     const p = a.play();
-    if (p && p.catch) p.catch(() => { /* el navegador la bloqueó: se reintentará en el siguiente gesto */ });
+    if (p && p.catch) p.catch((e) => { console.warn('Música bloqueada o no disponible:', e && e.message); });
   }
 
-  pauseMusic() { if (this.music) this.music.pause(); }
 
-  stopMusic() { if (this.music) { this.music.pause(); this.music.currentTime = 0; } }
+  pauseMusic() { this._musicWanted = false; if (this.music) this.music.pause(); }
+
+  stopMusic() { this._musicWanted = false; if (this.music) { this.music.pause(); this.music.currentTime = 0; } }
 
   setMusicMuted(m) { this.musicMuted = m; this._syncMusicMute(); }
 
@@ -75,7 +78,7 @@ export class AudioFX {
       this.g1.connect(this.engFilter); this.g2.connect(this.engFilter); this.g3.connect(this.engFilter);
       this.engFilter.connect(this.engGain); this.engGain.connect(this.master);
       this.lfo = this.ctx.createOscillator(); this.lfo.type = 'sine'; this.lfo.frequency.value = 18;
-      this.lfoGain = this.ctx.createGain(); this.lfoGain.gain.value = 0.012;
+      this.lfoGain = this.ctx.createGain(); this.lfoGain.gain.value = 0.0015;
       this.lfo.connect(this.lfoGain); this.lfoGain.connect(this.engGain.gain);
       this.osc1.start(); this.osc2.start(); this.osc3.start(); this.lfo.start();
 
@@ -119,8 +122,8 @@ export class AudioFX {
     this.osc3.frequency.setTargetAtTime(f * 2.01, t, 0.08);
     this.lfo.frequency.setTargetAtTime(10 + f * 0.22, t, 0.1);       // el "latido" sube con las revoluciones
     this.engFilter.frequency.setTargetAtTime(230 + speedNorm * 780 + throttle * 260, t, 0.1);
-    this.engGain.gain.setTargetAtTime(0.045 + throttle * 0.035 + speedNorm * 0.025, t, 0.1);   // mucho más bajo
-    this.lfoGain.gain.setTargetAtTime(0.012, t, 0.1);
+    this.engGain.gain.setTargetAtTime((0.045 + throttle * 0.035 + speedNorm * 0.025) / 8, t, 0.1);   // 1/8 del volumen anterior
+    this.lfoGain.gain.setTargetAtTime(0.0015, t, 0.1);
     this.windGain.gain.setTargetAtTime(Math.min(0.14, speedNorm * 0.06 + (drifting ? 0.07 : 0) + (sliding ? 0.05 : 0)), t, 0.1);
     this.windFilter.frequency.setTargetAtTime(drifting ? 2200 : 500 + speedNorm * 900, t, 0.1);
   }

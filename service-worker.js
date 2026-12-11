@@ -5,7 +5,7 @@
 // IMPORTANTE: cuando cambies cualquier archivo del juego, sube el número de VERSION
 // (por ejemplo 'verakart-v4') para que los móviles descarguen la versión nueva.
 
-const VERSION = 'verakart-v5';
+const VERSION = 'verakart-v6';
 
 // Archivos base (rutas relativas: funciona en la raíz o dentro de una subcarpeta como /verakart/)
 const PRECACHE = [

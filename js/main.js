@@ -1084,7 +1084,20 @@ controls.onTouchDetected = () => applyTouchMode(true);
 controls.bindTouch($('touch-controls'));
 
 // Con rivales online la salida es para toda la sala; en solitario arranca directo
-function beginRace() { if (!net.requestStart()) startRace(); }
+function beginRace() {
+  // La canción se arranca aquí, dentro del clic del usuario: los navegadores (sobre todo Safari/iOS)
+  // solo permiten reproducir audio si empieza desde un gesto. En modo online la salida llega más tarde.
+  audio.init();
+  audio.setMusicMuted(!store.music);
+  audio.playMusic();
+  if (!net.requestStart()) startRace();
+}
+// Si el navegador bloqueó la música, se reintenta con el primer toque/tecla durante la carrera
+function retryMusic() {
+  if ((mode === 'racing' || mode === 'countdown' || mode === 'finished') && audio.music && audio.music.paused && audio._musicWanted) audio.playMusic();
+}
+window.addEventListener('pointerdown', retryMusic);
+window.addEventListener('keydown', retryMusic);
 
 $('btn-start').addEventListener('click', beginRace);
 $('btn-newtrack').addEventListener('click', () => newTrack(false));
