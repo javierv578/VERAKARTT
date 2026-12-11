@@ -9,7 +9,43 @@ export class AudioFX {
     this.ctx = null;
     this.muted = false;
     this.ready = false;
+    // Música de carrera (archivo audio/cancion-carrera.m4a). Se silencia aparte con el botón 🎵 / tecla N.
+    this.musicMuted = false;
+    this.music = null;
+    this.musicVolume = 0.5;
   }
+
+  // ---------- Música ----------
+  _ensureMusic() {
+    if (this.music) return this.music;
+    try {
+      const a = new Audio('audio/cancion-carrera.m4a');
+      a.loop = true;
+      a.preload = 'auto';
+      a.volume = this.musicVolume;
+      this.music = a;
+    } catch (e) { this.music = null; }
+    return this.music;
+  }
+
+  _syncMusicMute() {
+    if (this.music) this.music.muted = this.muted || this.musicMuted;
+  }
+
+  /** Empieza (o reanuda) la canción; debe llamarse desde un gesto del usuario (botón ¡A CORRER!). */
+  playMusic() {
+    const a = this._ensureMusic();
+    if (!a) return;
+    this._syncMusicMute();
+    const p = a.play();
+    if (p && p.catch) p.catch(() => { /* el navegador la bloqueó: se reintentará en el siguiente gesto */ });
+  }
+
+  pauseMusic() { if (this.music) this.music.pause(); }
+
+  stopMusic() { if (this.music) { this.music.pause(); this.music.currentTime = 0; } }
+
+  setMusicMuted(m) { this.musicMuted = m; this._syncMusicMute(); }
 
   init() {
     if (this.ready) { this.ctx.resume?.(); return; }
@@ -27,11 +63,21 @@ export class AudioFX {
       this.engFilter.frequency.value = 500;
       this.engGain = this.ctx.createGain();
       this.engGain.gain.value = 0.0;
+      // Motor más realista: fundamental con dientes de sierra, sub-grave triangular, un armónico suave
+      // y un "latido" de cilindros (LFO) que modula el volumen → ronroneo grave en lugar de zumbido.
       this.osc1 = this.ctx.createOscillator(); this.osc1.type = 'sawtooth';
-      this.osc2 = this.ctx.createOscillator(); this.osc2.type = 'square';
-      this.osc1.connect(this.engFilter); this.osc2.connect(this.engFilter);
+      this.osc2 = this.ctx.createOscillator(); this.osc2.type = 'triangle';   // sub-grave
+      this.osc3 = this.ctx.createOscillator(); this.osc3.type = 'square';     // armónico
+      this.g1 = this.ctx.createGain(); this.g1.gain.value = 0.6;
+      this.g2 = this.ctx.createGain(); this.g2.gain.value = 0.9;
+      this.g3 = this.ctx.createGain(); this.g3.gain.value = 0.12;
+      this.osc1.connect(this.g1); this.osc2.connect(this.g2); this.osc3.connect(this.g3);
+      this.g1.connect(this.engFilter); this.g2.connect(this.engFilter); this.g3.connect(this.engFilter);
       this.engFilter.connect(this.engGain); this.engGain.connect(this.master);
-      this.osc1.start(); this.osc2.start();
+      this.lfo = this.ctx.createOscillator(); this.lfo.type = 'sine'; this.lfo.frequency.value = 18;
+      this.lfoGain = this.ctx.createGain(); this.lfoGain.gain.value = 0.012;
+      this.lfo.connect(this.lfoGain); this.lfoGain.connect(this.engGain.gain);
+      this.osc1.start(); this.osc2.start(); this.osc3.start(); this.lfo.start();
 
       // Buffer de ruido para derrape / choques / viento
       const len = this.ctx.sampleRate * 1.5;
@@ -57,20 +103,24 @@ export class AudioFX {
   setMuted(m) {
     this.muted = m;
     if (this.ready) this.master.gain.setTargetAtTime(m ? 0 : 0.35, this.ctx.currentTime, 0.05);
+    this._syncMusicMute();
   }
 
-  suspend() { if (this.ready) this.ctx.suspend(); }
+  suspend() { if (this.ready) this.ctx.suspend(); this.pauseMusic(); }
   resume() { if (this.ready) this.ctx.resume(); }
 
   /** speedNorm 0..1.3, throttle 0..1 */
   setEngine(speedNorm, throttle, boosting, drifting, sliding) {
     if (!this.ready) return;
     const t = this.ctx.currentTime;
-    const f = 55 + speedNorm * 150 + (boosting ? 25 : 0);
-    this.osc1.frequency.setTargetAtTime(f, t, 0.05);
-    this.osc2.frequency.setTargetAtTime(f * 0.501, t, 0.05);
-    this.engFilter.frequency.setTargetAtTime(350 + speedNorm * 1400 + throttle * 300, t, 0.08);
-    this.engGain.gain.setTargetAtTime(0.10 + throttle * 0.07 + speedNorm * 0.05, t, 0.08);
+    const f = 38 + speedNorm * 105 + (boosting ? 14 : 0);          // más grave que antes
+    this.osc1.frequency.setTargetAtTime(f, t, 0.08);
+    this.osc2.frequency.setTargetAtTime(f * 0.5, t, 0.08);
+    this.osc3.frequency.setTargetAtTime(f * 2.01, t, 0.08);
+    this.lfo.frequency.setTargetAtTime(10 + f * 0.22, t, 0.1);       // el "latido" sube con las revoluciones
+    this.engFilter.frequency.setTargetAtTime(230 + speedNorm * 780 + throttle * 260, t, 0.1);
+    this.engGain.gain.setTargetAtTime(0.045 + throttle * 0.035 + speedNorm * 0.025, t, 0.1);   // mucho más bajo
+    this.lfoGain.gain.setTargetAtTime(0.012, t, 0.1);
     this.windGain.gain.setTargetAtTime(Math.min(0.14, speedNorm * 0.06 + (drifting ? 0.07 : 0) + (sliding ? 0.05 : 0)), t, 0.1);
     this.windFilter.frequency.setTargetAtTime(drifting ? 2200 : 500 + speedNorm * 900, t, 0.1);
   }
@@ -79,6 +129,7 @@ export class AudioFX {
     if (!this.ready) return;
     const t = this.ctx.currentTime;
     this.engGain.gain.setTargetAtTime(0, t, 0.1);
+    this.lfoGain.gain.setTargetAtTime(0, t, 0.1);
     this.windGain.gain.setTargetAtTime(0, t, 0.1);
   }
 

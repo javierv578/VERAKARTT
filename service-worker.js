@@ -5,7 +5,7 @@
 // IMPORTANTE: cuando cambies cualquier archivo del juego, sube el número de VERSION
 // (por ejemplo 'verakart-v4') para que los móviles descarguen la versión nueva.
 
-const VERSION = 'verakart-v3';
+const VERSION = 'verakart-v4';
 
 // Archivos base (rutas relativas: funciona en la raíz o dentro de una subcarpeta como /verakart/)
 const PRECACHE = [
@@ -58,6 +58,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;   // lo externo (otros dominios) no se toca
+
+  // La canción se pide por rangos (Safari): se deja pasar directa por la red, sin caché del service worker.
+  if (url.pathname.endsWith('.m4a') || req.headers.has('range')) return;
 
   // Páginas (incluye /?seed=123): red primero, y si no hay internet, la copia guardada.
   if (req.mode === 'navigate') {

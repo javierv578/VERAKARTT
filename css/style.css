@@ -370,7 +370,7 @@ kbd {
 }
 @keyframes blink { 50% { opacity: .15; } }
 
-#btn-mute {
+#btn-mute, #btn-music {
   position: absolute;
   top: 100px;
   left: 16px;
@@ -523,6 +523,9 @@ body.is-touch .info-box.small { display: none; }
 body.is-touch .info-value { font-size: 16px; }
 body.is-touch .info-label { font-size: 7px; letter-spacing: 1px; }
 body.is-touch #minimap { left: 8px; bottom: auto; top: 64px; width: 112px; height: 112px; }
+#btn-music { left: 66px; }
+#btn-music.off { opacity: .55; text-decoration: line-through; }
+body.is-touch #btn-music { top: 184px; left: 134px; width: 36px; height: 36px; font-size: 15px; }
 body.is-touch #btn-mute { top: 184px; left: 8px; width: 36px; height: 36px; font-size: 15px; }
 body.is-touch #btn-pause { top: 184px; left: 50px; width: 36px; height: 36px; font-size: 15px; }
 body.is-touch #btn-reset { top: 184px; left: 92px; width: 36px; height: 36px; font-size: 15px; }

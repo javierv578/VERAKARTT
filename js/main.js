@@ -67,7 +67,7 @@ if (location.protocol === 'file:') {
 // Almacenamiento local (récords, personaje y pista guardados)
 // ---------------------------------------------------------
 const LS_KEY = 'vera-kart-v2';
-let store = { seed: null, char: 'javier', world: 'dia', records: {} };
+let store = { seed: null, char: 'javier', world: 'dia', music: true, records: {} };
 function loadStore() {
   try {
     const s = JSON.parse(localStorage.getItem(LS_KEY));
@@ -769,6 +769,7 @@ function showResults() {
   hud.showResults(rows, playerFinishPlace, finishRecord.newRecord, finishRecord.first);
   hud.hide();
   audio.silenceEngine();
+  audio.stopMusic();
 }
 
 // ---------------------------------------------------------
@@ -794,6 +795,8 @@ function startRace() {
   camera.clearViewOffset();
   audio.init();
   audio.resume();
+  audio.setMusicMuted(!store.music);
+  audio.playMusic();                       // la canción suena durante la carrera
   tryFullscreenLandscape();
   hideAllScreens();
   setMenuScene(false);
@@ -816,6 +819,7 @@ function goToMenu() {
   resetKarts();
   setMenuScene(true);
   audio.silenceEngine();
+  audio.stopMusic();
   refreshCharacterUI();
   net.refreshStatus();
   $('menu').classList.remove('hidden');
@@ -847,6 +851,7 @@ function resumeGame() {
   $('pause').classList.add('hidden');
   mode = modeBeforePause;
   audio.resume();
+  audio.playMusic();
 }
 
 function respawnPlayer() {
@@ -1015,6 +1020,7 @@ function frame() {
   }
 
   if (controls.consume('KeyM')) toggleMute();
+  if (controls.consume('KeyN')) toggleMusic();
 
   // la luz y las sombras siguen al jugador
   if (player) {
@@ -1044,6 +1050,13 @@ function frame() {
 // ---------------------------------------------------------
 // UI: botones y eventos
 // ---------------------------------------------------------
+function toggleMusic() {
+  store.music = !store.music;
+  saveStore();
+  audio.setMusicMuted(!store.music);
+  $('btn-music').classList.toggle('off', !store.music);
+}
+
 function toggleMute() {
   audio.setMuted(!audio.muted);
   $('btn-mute').textContent = audio.muted ? '🔇' : '🔊';
@@ -1083,6 +1096,8 @@ $('btn-again').addEventListener('click', beginRace);
 $('btn-newtrack2').addEventListener('click', () => newTrack(true));
 $('btn-tomenu2').addEventListener('click', goToMenu);
 $('btn-mute').addEventListener('click', toggleMute);
+$('btn-music').addEventListener('click', toggleMusic);
+$('btn-music').classList.toggle('off', !store.music);
 $('btn-invite').addEventListener('click', async () => {
   // Enlace de la pista actual: quien lo abra juega en la misma sala online
   const base = CFG.publicUrl || (location.protocol.startsWith('http') ? location.origin + location.pathname : '');
