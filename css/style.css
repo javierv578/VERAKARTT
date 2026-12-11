@@ -710,3 +710,5 @@ body.is-touch #speed-value { font-size: 14px; }
 body.is-touch .net-chip { bottom: auto; top: 54px; font-size: 10px; padding: 1px 8px; min-width: 0; }
 body.is-touch #toast { top: 24%; font-size: 24px; -webkit-text-stroke-width: 2px; }
 body.is-touch #wrongway { font-size: 14px; }
+
+.ver { font-size: 10px; opacity: .45; letter-spacing: 1px; }

@@ -5,7 +5,7 @@
 // IMPORTANTE: cuando cambies cualquier archivo del juego, sube el número de VERSION
 // (por ejemplo 'verakart-v4') para que los móviles descarguen la versión nueva.
 
-const VERSION = 'verakart-v8';
+const VERSION = 'verakart-v10';
 
 // Archivos base (rutas relativas: funciona en la raíz o dentro de una subcarpeta como /verakart/)
 const PRECACHE = [
@@ -41,7 +41,7 @@ const PRECACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(VERSION)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) => Promise.all(PRECACHE.map((u) => cache.add(new Request(u, { cache: 'reload' })).catch(() => {}))))
       .then(() => self.skipWaiting())
   );
 });
@@ -77,7 +77,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Resto de archivos: caché primero (rápido y offline); si falta, red y se guarda.
+  // Código y estilos (html/js/css): RED PRIMERO (siempre la versión más nueva) y, sin internet, la copia guardada.
+  // Así los cambios del juego llegan al móvil sin tener que borrar la caché.
+  if (/\.(js|css|html|json)$/.test(url.pathname)) {
+    event.respondWith(
+      fetch(req, { cache: 'no-cache' })
+        .then((res) => {
+          if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  // Modelos, iconos…: caché primero (rápido y offline); si falta, red y se guarda.
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;

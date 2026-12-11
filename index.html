@@ -12,7 +12,7 @@
   <title>VERA KART</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=10">
   <link rel="icon" type="image/png" href="icons/favicon-32.png">
 
   <!-- Three.js incluido en local (vendor/) para que la app iOS funcione sin internet. -->
@@ -148,6 +148,7 @@
         <button id="btn-newtrack" class="btn secondary" disabled>🎲 NUEVA PISTA</button>
       </div>
       <div id="track-info" class="track-info"></div>
+      <div class="ver">Versión 10 · compacta móvil</div>
       <div id="net-status" class="net-status hidden"></div>
       <button id="btn-invite" class="btn secondary small hidden" type="button">🔗 Invitar a esta pista</button>
       <div class="controls-grid no-touch">
@@ -206,10 +207,20 @@
       // Dirección pública del juego (para el botón "Invitar"). Ejemplo: 'https://tuusuario.github.io/verakart/'
       publicUrl: ''
     };
+    // Limpieza total: abre la web con ?limpiar y se borran la caché y el service worker (luego recarga limpia).
+    if (/[?&]limpiar\b/.test(location.search)) {
+      (async function () {
+        try {
+          if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+          if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+        } catch (e) { /* ignorar */ }
+        location.replace(location.pathname + '?v=' + Date.now());
+      })();
+    }
     // Service worker (modo offline). Solo en http/https; la app iOS ya lleva todo dentro.
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./service-worker.js').catch(function () { /* sin offline, el juego sigue */ });
+        navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).then(function (reg) { reg.update(); }).catch(function () { /* sin offline, el juego sigue */ });
       });
     }
     // Aviso amistoso si se abre con doble clic (file://): los módulos ES necesitan un servidor.
