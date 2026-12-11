@@ -2,7 +2,7 @@
 // VERA KART — main.js  (Fase 1)
 // Punto de entrada: renderer PBR (ACES + sRGB + sombras suaves), mundos (día /
 // atardecer / noche neón con niebla exponencial), cámara de seguimiento,
-// carga de personajes (kart.glb / cangri.glb), menú 3D con selector de personaje y mundo,
+// carga de personajes (kart.glb / cangri.glb / vera-v16.glb), menú 3D con selector de personaje y mundo,
 // bucle de juego (saltos, objetos), carrera, récords (localStorage) y controles táctiles.
 // =========================================================
 
@@ -37,6 +37,7 @@ const CONFIG = {
 const CHARACTERS = [
   { id: 'javier', name: 'Javier Vera', url: 'kart.glb',   tagline: 'El piloto de la casa · barril y estilo' },
   { id: 'cangri', name: 'Cangri',      url: 'cangri.glb', tagline: 'Camioneta roja 4x4 · potencia bruta' },
+  { id: 'v16',    name: 'Vera V16',    url: 'vera-v16.glb', tagline: 'El nuevo bólido · velocidad y estilo' },
 ];
 
 const RIVALS = [

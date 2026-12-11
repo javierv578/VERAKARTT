@@ -5,7 +5,7 @@
 // IMPORTANTE: cuando cambies cualquier archivo del juego, sube el número de VERSION
 // (por ejemplo 'verakart-v4') para que los móviles descarguen la versión nueva.
 
-const VERSION = 'verakart-v4';
+const VERSION = 'verakart-v5';
 
 // Archivos base (rutas relativas: funciona en la raíz o dentro de una subcarpeta como /verakart/)
 const PRECACHE = [
@@ -30,6 +30,7 @@ const PRECACHE = [
   './vendor/three/examples/jsm/utils/BufferGeometryUtils.js',
   './kart.glb',
   './cangri.glb',
+  './vera-v16.glb',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
