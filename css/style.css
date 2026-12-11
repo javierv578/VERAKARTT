@@ -660,3 +660,53 @@ body.is-touch #item-name { font-size: 7px; letter-spacing: .5px; min-height: 8px
 .net-chip[data-state="online"] { border-color: #2ee6a6; color: #b8ffe6; }
 .net-chip[data-state="error"], .net-chip[data-state="full"] { border-color: #ff7a7a; color: #ffd0d0; }
 .net-chip.hidden { display: none; }
+
+/* =========================================================
+   Móvil horizontal — composición compacta (solo afecta a dispositivos táctiles)
+   Arriba: piloto · fila de botones · objeto · vuelta/posición/tiempo.
+   Abajo: flechas a la izquierda del todo, velocímetro pequeño y pedales a la derecha.
+   ========================================================= */
+body.is-touch #pilot-badge { top: 6px; left: calc(8px + env(safe-area-inset-left)); padding: 3px 10px 3px 8px; border-left-width: 4px; border-radius: 9px; }
+body.is-touch #pilot-badge .pilot-label { display: none; }
+body.is-touch #pilot-badge .pilot-name { font-size: 13px; }
+
+/* fila horizontal de botones, arriba */
+body.is-touch #btn-mute, body.is-touch #btn-music, body.is-touch #btn-pause, body.is-touch #btn-reset {
+  top: 6px; width: 30px; height: 30px; font-size: 13px; border-width: 1.5px;
+}
+body.is-touch #btn-mute  { left: calc(136px + env(safe-area-inset-left)); }
+body.is-touch #btn-music { left: calc(172px + env(safe-area-inset-left)); }
+body.is-touch #btn-pause { left: calc(208px + env(safe-area-inset-left)); }
+body.is-touch #btn-reset { left: calc(244px + env(safe-area-inset-left)); }
+
+body.is-touch #item-slot { top: 6px; width: 46px; height: 46px; border-radius: 12px; }
+body.is-touch #item-icon { font-size: 24px; }
+body.is-touch #item-name { display: none; }
+
+body.is-touch #race-info { top: 6px; right: calc(8px + env(safe-area-inset-right)); gap: 3px; }
+body.is-touch .info-box { min-width: 52px; padding: 1px 6px; }
+body.is-touch .info-box.record { display: none; }
+body.is-touch .info-value { font-size: 13px; }
+body.is-touch .info-label { font-size: 6px; letter-spacing: .5px; }
+
+body.is-touch #minimap { left: calc(8px + env(safe-area-inset-left)); top: 44px; width: 84px; height: 84px; opacity: .85; border-width: 2px; border-radius: 12px; }
+
+/* controles táctiles: más pequeños y despejados */
+body.is-touch .tc-left { left: calc(8px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); gap: 10px; }
+body.is-touch .tbtn.steer { width: 62px; height: 62px; font-size: 24px; border-radius: 18px; }
+body.is-touch .tc-right { right: calc(8px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); gap: 8px; }
+body.is-touch .tc-row, body.is-touch .tc-pedals { gap: 8px; }
+body.is-touch .tbtn { border-width: 2px; }
+body.is-touch .tbtn.drift { width: 72px; height: 72px; font-size: 10px; margin-right: 0; }
+body.is-touch .tbtn.gas { width: 76px; height: 76px; font-size: 10px; }
+body.is-touch .tbtn.brake { width: 54px; height: 54px; font-size: 9px; }
+body.is-touch .tbtn.item { width: 54px; height: 54px; font-size: 24px; margin-bottom: 0; }
+
+/* velocímetro diminuto, a la derecha de las flechas */
+body.is-touch #speedometer { left: calc(150px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); width: 66px; }
+body.is-touch #speed-value { font-size: 14px; }
+
+/* indicador online y avisos más discretos */
+body.is-touch .net-chip { bottom: auto; top: 54px; font-size: 10px; padding: 1px 8px; min-width: 0; }
+body.is-touch #toast { top: 24%; font-size: 24px; -webkit-text-stroke-width: 2px; }
+body.is-touch #wrongway { font-size: 14px; }
