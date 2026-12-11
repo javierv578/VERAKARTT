@@ -17,30 +17,35 @@ export class AudioFX {
 
   // ---------- Música ----------
   _ensureMusic() {
-    if (this.music) return this.music;
-    try {
-      const a = new Audio(this.musicSrc || 'audio/cancion-v16.m4a');
-      a.loop = true;
-      a.preload = 'auto';
-      a.volume = this.musicVolume;
-      this.music = a;
-    } catch (e) { this.music = null; }
+    // Un elemento <audio> por canción (en iOS/Safari cambiar el src de uno ya usado da problemas).
+    const src = this.musicSrc || 'audio/cancion-v16.m4a';
+    this.tracks = this.tracks || {};
+    if (!this.tracks[src]) {
+      try {
+        const a = new Audio(src);
+        a.loop = true;
+        a.preload = 'auto';
+        a.setAttribute('playsinline', '');
+        a.volume = this.musicVolume;
+        this.tracks[src] = a;
+      } catch (e) { return null; }
+    }
+    this.music = this.tracks[src];
     return this.music;
   }
 
-  /** Elige la canción según el personaje (se cambia solo si es distinta a la actual). */
+  /** Elige la canción según el personaje: las demás se detienen. */
   setMusicTrack(src) {
-    if (!src || src === this.musicSrc) return;
+    if (!src || (src === this.musicSrc && this.music)) return;
+    for (const k in (this.tracks || {})) { this.tracks[k].pause(); this.tracks[k].currentTime = 0; }
     this.musicSrc = src;
-    if (this.music) {
-      this.music.pause();
-      this.music.src = src;
-      this.music.load();
-    }
+    this._ensureMusic();
+    this._syncMusicMute();
   }
 
   _syncMusicMute() {
-    if (this.music) this.music.muted = this.muted || this.musicMuted;
+    const m = this.muted || this.musicMuted;
+    for (const k in (this.tracks || {})) this.tracks[k].muted = m;
   }
 
   /** Empieza (o reanuda) la canción; debe llamarse desde un gesto del usuario (botón ¡A CORRER!). */
@@ -55,9 +60,9 @@ export class AudioFX {
   }
 
 
-  pauseMusic() { this._musicWanted = false; if (this.music) this.music.pause(); }
+  pauseMusic() { this._musicWanted = false; for (const k in (this.tracks || {})) this.tracks[k].pause(); }
 
-  stopMusic() { this._musicWanted = false; if (this.music) { this.music.pause(); this.music.currentTime = 0; } }
+  stopMusic() { this._musicWanted = false; for (const k in (this.tracks || {})) { this.tracks[k].pause(); this.tracks[k].currentTime = 0; } }
 
   setMusicMuted(m) { this.musicMuted = m; this._syncMusicMute(); }
 
