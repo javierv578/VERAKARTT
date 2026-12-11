@@ -1,7 +1,8 @@
 // =========================================================
 // VERA KART — controls.js  (v2.0)
 // Teclado (WASD / flechas / espacio) + controles táctiles para móviles
-// (Izq/Der, Acelerar, Frenar y Derrape) con suavizado del volante.
+// (Izq/Der, Acelerar, Frenar, Derrape y OBJETO) con suavizado del volante.
+// Fase 1: el objeto se usa con la tecla E (Espacio y Shift ya son el derrape) o con el botón táctil.
 // =========================================================
 
 /** ¿El dispositivo es táctil? (móvil/tablet o pantalla táctil) */
@@ -17,7 +18,8 @@ export class Controls {
     this.steer = 0;               // volante suavizado [-1 (izq) .. 1 (der)]
 
     // Estado de los botones táctiles
-    this.touch = { left: false, right: false, gas: false, brake: false, drift: false };
+    this.touch = { left: false, right: false, gas: false, brake: false, drift: false, item: false };
+    this._prevItem = false;
     this.isTouch = detectTouchDevice();
     this.onTouchDetected = null;  // callback si aparece un toque en un dispositivo "no táctil"
     this._pointers = new Map();   // pointerId → nombre del botón que tiene debajo
@@ -60,8 +62,11 @@ export class Controls {
     };
     const refresh = () => {
       const t = this.touch;
-      t.left = t.right = t.gas = t.brake = t.drift = false;
+      t.left = t.right = t.gas = t.brake = t.drift = t.item = false;
       for (const name of this._pointers.values()) if (name) t[name] = true;
+      // el botón de objeto actúa como una pulsación de la tecla E (una vez por toque)
+      if (t.item && !this._prevItem) this.pressedOnce.add('KeyE');
+      this._prevItem = t.item;
       container.querySelectorAll('[data-touch]').forEach((b) => {
         b.classList.toggle('pressed', !!t[b.dataset.touch]);
       });
@@ -89,7 +94,8 @@ export class Controls {
   releaseTouch() {
     this._pointers.clear();
     const t = this.touch;
-    t.left = t.right = t.gas = t.brake = t.drift = false;
+    t.left = t.right = t.gas = t.brake = t.drift = t.item = false;
+    this._prevItem = false;
     if (this._refreshTouchUI) this._refreshTouchUI();
   }
 
@@ -109,6 +115,9 @@ export class Controls {
 
   get throttle() { return (this.isDown('KeyW', 'ArrowUp') || this.touch.gas) ? 1 : 0; }
   get brake() { return (this.isDown('KeyS', 'ArrowDown') || this.touch.brake) ? 1 : 0; }
+  /** ¿Se pidió usar el objeto (E o botón táctil)? Devuelve true una sola vez por pulsación. */
+  consumeItem() { return this.consume('KeyE'); }
+
   get drift() { return this.isDown('Space', 'ShiftLeft', 'ShiftRight') || this.touch.drift; }
 
   get rawSteer() {

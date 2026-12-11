@@ -3,9 +3,9 @@
 // en el dispositivo tras la primera visita con internet.
 //
 // IMPORTANTE: cuando cambies cualquier archivo del juego, sube el número de VERSION
-// (por ejemplo 'verakart-v2') para que los móviles descarguen la versión nueva.
+// (por ejemplo 'verakart-v4') para que los móviles descarguen la versión nueva.
 
-const VERSION = 'verakart-v2';
+const VERSION = 'verakart-v3';
 
 // Archivos base (rutas relativas: funciona en la raíz o dentro de una subcarpeta como /verakart/)
 const PRECACHE = [
@@ -23,6 +23,8 @@ const PRECACHE = [
   './js/effects.js',
   './js/audio.js',
   './js/net.js',
+  './js/items.js',
+  './js/worlds.js',
   './vendor/three/build/three.module.js',
   './vendor/three/examples/jsm/loaders/GLTFLoader.js',
   './vendor/three/examples/jsm/utils/BufferGeometryUtils.js',

@@ -483,6 +483,14 @@ body.is-touch #touch-controls { display: block; }
 .tbtn.gas { width: 112px; height: 112px; font-size: 14px; letter-spacing: 1px; background: rgba(46, 220, 120, .42); border-color: rgba(160, 255, 200, .8); }
 .tbtn.brake { width: 80px; height: 80px; font-size: 12px; background: rgba(255, 70, 70, .42); border-color: rgba(255, 170, 170, .8); }
 .tbtn.drift { width: 128px; height: 128px; font-size: 16px; letter-spacing: 1px; background: rgba(46, 139, 255, .45); border-color: rgba(170, 210, 255, .85); margin-right: 8px; }
+.tbtn.item { width: 84px; height: 84px; font-size: 36px; letter-spacing: 0; background: rgba(255, 190, 40, .42); border-color: rgba(255, 235, 160, .85); margin-bottom: 6px; }
+.tbtn.item[data-state="none"] { opacity: .45; }
+.tbtn.item[data-state="roll"] { animation: itemBtnRoll .2s linear infinite; }
+.tbtn.item[data-state="have"] { box-shadow: 0 0 20px 5px rgba(255, 210, 60, .75); animation: itemBtnPulse 1s ease-in-out infinite; }
+.tbtn.item.pressed { background: rgba(255, 210, 60, .85); }
+@keyframes itemBtnRoll { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes itemBtnPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.tc-row { display: flex; align-items: flex-end; gap: 12px; }
 .tbtn.gas.pressed { background: rgba(46, 220, 120, .8); }
 .tbtn.brake.pressed { background: rgba(255, 70, 70, .8); }
 .tbtn.drift.pressed { background: rgba(46, 139, 255, .85); }
@@ -518,20 +526,37 @@ body.is-touch #minimap { left: 8px; bottom: auto; top: 64px; width: 112px; heigh
 body.is-touch #btn-mute { top: 184px; left: 8px; width: 36px; height: 36px; font-size: 15px; }
 body.is-touch #btn-pause { top: 184px; left: 50px; width: 36px; height: 36px; font-size: 15px; }
 body.is-touch #btn-reset { top: 184px; left: 92px; width: 36px; height: 36px; font-size: 15px; }
-/* el velocímetro va arriba al centro para no tapar el kart ni los botones */
+/* Fase 1 — velocímetro compacto: diminuto, semitransparente y pegado a la esquina inferior izquierda
+   (zona libre: no tapa el kart ni la pista; los botones de giro se desplazan a su derecha). */
 body.is-touch #speedometer {
-  right: auto; left: 50%; transform: translateX(-50%);
-  top: 6px; bottom: auto; width: 150px; padding: 2px 6px 4px;
+  right: auto; top: auto; transform: none;
+  left: calc(8px + env(safe-area-inset-left));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  width: 84px; padding: 1px 4px 3px;
+  border-radius: 12px; border-width: 2px;
+  background: rgba(8, 10, 30, .38);
+  border-color: rgba(255,255,255,.16);
+  opacity: .72;
 }
-body.is-touch #speed-value { font-size: 24px; min-width: 2.6ch; }
-body.is-touch #speed-unit { font-size: 10px; }
-body.is-touch #speed-readout { margin-top: -14px; }
-body.is-touch #boost-bar { height: 5px; margin-top: 2px; }
+body.is-touch #speedometer.boosting { opacity: .95; box-shadow: 0 0 14px 2px rgba(80, 210, 255, .75); }
+body.is-touch #speedo-ticks { display: none; }
+body.is-touch #speedo-needle polygon { stroke-width: 3; }
+body.is-touch #speed-value { font-size: 16px; min-width: 2.6ch; text-shadow: 0 1px 0 #000; }
+body.is-touch #speed-unit { font-size: 7px; }
+body.is-touch #speed-readout { margin-top: -9px; gap: 3px; }
+body.is-touch #boost-bar { height: 3px; margin-top: 1px; }
+body.is-touch .tc-left { left: calc(104px + env(safe-area-inset-left)); }
+@media (max-height: 380px) {
+  body.is-touch #speedometer { width: 72px; }
+  body.is-touch #speed-value { font-size: 14px; }
+  body.is-touch .tc-left { left: calc(92px + env(safe-area-inset-left)); gap: 12px; }
+}
 body.is-touch #countdown { top: 18%; }
 body.is-touch .tbtn.drift { width: 112px; height: 112px; font-size: 14px; }
 body.is-touch .tbtn.gas { width: 100px; height: 100px; font-size: 13px; }
 body.is-touch .tbtn.brake { width: 72px; height: 72px; font-size: 11px; }
 body.is-touch .tbtn.steer { width: 84px; height: 84px; }
+body.is-touch .tbtn.item { width: 74px; height: 74px; font-size: 32px; }
 
 /* Aviso de rotación (móvil en vertical) */
 #rotate-hint {
@@ -574,6 +599,46 @@ body.is-touch .tbtn.steer { width: 84px; height: 84px; }
 
 
 
+
+/* ---------- Fase 1: ranura de objeto ---------- */
+#item-slot {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  width: 86px; height: 86px; border-radius: 20px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--panel); border: 3px solid rgba(255,255,255,.3);
+  box-shadow: 0 4px 0 rgba(0,0,0,.3);
+}
+#item-icon { font-size: 44px; line-height: 1; font-weight: 900; text-shadow: 0 2px 0 rgba(0,0,0,.5); }
+#item-name { font-size: 10px; font-weight: 900; letter-spacing: 1px; min-height: 12px; margin-top: 3px; }
+.item-key { position: absolute; right: -9px; bottom: -9px; }
+#item-slot[data-state="none"] #item-icon { opacity: .3; }
+#item-slot[data-state="roll"] { border-color: #ffd93b; animation: itemRollSlot .16s linear infinite; }
+#item-slot[data-state="have"] { border-color: #ffd93b; box-shadow: 0 0 24px 5px rgba(255, 217, 59, .75); }
+#item-slot.pop { animation: itemPop .55s ease-out; }
+@keyframes itemRollSlot { 0%,100% { transform: translateX(-50%) rotate(-3deg); } 50% { transform: translateX(-50%) rotate(3deg); } }
+@keyframes itemPop {
+  0% { transform: translateX(-50%) scale(.4) rotate(-24deg); filter: brightness(2.2); }
+  55% { transform: translateX(-50%) scale(1.4) rotate(7deg); filter: brightness(1.6); }
+  100% { transform: translateX(-50%) scale(1) rotate(0); filter: none; }
+}
+body.is-touch #item-slot { top: 8px; width: 54px; height: 54px; border-radius: 14px; border-width: 2px; }
+body.is-touch #item-icon { font-size: 28px; }
+body.is-touch #item-name { font-size: 7px; letter-spacing: .5px; min-height: 8px; margin-top: 1px; }
+
+/* ---------- Fase 1: selector de mundo (menú) ---------- */
+.world-picker { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.world-chip {
+  font-family: var(--font); font-weight: 800; font-size: 14px; color: #fff;
+  padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  background: rgba(10, 12, 40, .62); border: 2px solid rgba(255,255,255,.3);
+  text-shadow: 0 2px 3px #000; transition: transform .1s, border-color .1s, background .1s;
+}
+.world-chip:hover { transform: scale(1.05); }
+.world-chip.on { border-color: var(--yellow); background: rgba(255, 217, 59, .22); box-shadow: 0 0 14px rgba(255, 217, 59, .55); }
+@media (max-height: 560px) {
+  .world-chip { font-size: 11px; padding: 4px 10px; }
+  .world-picker { gap: 5px; }
+}
 
 /* ---------- Multijugador online ---------- */
 .net-status { font-size: 12px; font-weight: 800; letter-spacing: .04em; padding: 4px 12px; border-radius: 999px;

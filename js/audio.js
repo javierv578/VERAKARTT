@@ -123,4 +123,66 @@ export class AudioFX {
     this.beep(660, 0.12, 'triangle', 0.35);
     setTimeout(() => this.beep(990, 0.25, 'triangle', 0.35), 130);
   }
+
+  // ---------- Fase 1: objetos y saltos ----------
+  /** Caja recogida: arpegio rápido (ruleta). */
+  itemGet() {
+    [520, 660, 780, 1040].forEach((f, i) => setTimeout(() => this.beep(f, 0.09, 'triangle', 0.28), i * 70));
+  }
+
+  /** Uso de un objeto: turbo / proyectil / trampa / estrella. */
+  itemUse(id) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    if (id === 'turbo') {
+      this.boost();
+    } else if (id === 'shell') {
+      const o = this.ctx.createOscillator(); o.type = 'square';
+      o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(220, t + 0.25);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.32);
+    } else if (id === 'trap') {
+      this.beep(180, 0.16, 'sawtooth', 0.3);
+      setTimeout(() => this.beep(120, 0.2, 'sawtooth', 0.3), 90);
+    } else if (id === 'star') {
+      [660, 880, 1100, 1320, 1760].forEach((f, i) => setTimeout(() => this.beep(f, 0.12, 'triangle', 0.3), i * 60));
+    }
+  }
+
+  /** Despegue de una rampa. */
+  jump() {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(720, t + 0.28);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.38);
+  }
+
+  /** Aterrizaje: golpe sordo proporcional a la caída. */
+  land(strength = 6) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(Math.min(0.8, 0.2 + strength * 0.04), t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t, Math.random()); src.stop(t + 0.26);
+    this.beep(70, 0.16, 'sine', 0.45);
+  }
+
+  /** Giro por impacto (proyectil / trampa). */
+  spinOut() {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(110, t + 0.6);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.7);
+  }
 }

@@ -6,7 +6,10 @@
 //    THREE.ExtrudeGeometry (la sección se extruye a lo largo de la curva)
 //  - Tabla de muestras para colisiones, progreso de vuelta, IA y minimapa
 //  - v2.0: más puntos de control y curvas muy cerradas (hay que derrapar),
-//          cajas de objetos giratorias que dan un mini-turbo nivel 2
+//          cajas de objetos giratorias
+//  - Fase 1: rampas de salto con altura real (rampSample → física vertical del kart),
+//          cajas de objetos que reaparecen a los 5 s, materiales PBR (asfalto con
+//          mapa de rugosidad y relieve) y neones en los bordes para el mundo nocturno.
 // No se carga ningún modelo ni textura externa: todo se dibuja por código.
 // =========================================================
 
@@ -87,6 +90,80 @@ function makeRoadTexture() {
   });
 }
 
+/** Mapa de rugosidad del asfalto (gris): las rodadas y la pintura son más lisas → brillo sutil. */
+function makeRoadRoughnessTexture() {
+  return canvasTexture(512, 512, (ctx, w, h) => {
+    ctx.fillStyle = 'rgb(232,232,232)';
+    ctx.fillRect(0, 0, w, h);
+    const rnd = mulberry32(21);
+    for (let i = 0; i < 4000; i++) {
+      const v = 200 + Math.floor(rnd() * 55);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.5)`;
+      ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 2);
+    }
+    const g = ctx.createLinearGradient(0, 0, w, 0);   // rodadas: más pulidas
+    g.addColorStop(0, 'rgba(120,120,120,0)');
+    g.addColorStop(0.27, 'rgba(120,120,120,0.55)');
+    g.addColorStop(0.36, 'rgba(120,120,120,0)');
+    g.addColorStop(0.64, 'rgba(120,120,120,0)');
+    g.addColorStop(0.73, 'rgba(120,120,120,0.55)');
+    g.addColorStop(1, 'rgba(120,120,120,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgb(140,140,140)';               // pintura de las líneas
+    ctx.fillRect(w * 0.035, 0, w * 0.018, h);
+    ctx.fillRect(w * 0.947, 0, w * 0.018, h);
+    ctx.fillRect(w * 0.492, h * 0.12, w * 0.016, h * 0.38);
+    ctx.fillRect(w * 0.492, h * 0.62, w * 0.016, h * 0.38);
+  }, { aniso: 4 });
+}
+
+/** Relieve fino del asfalto (grano). */
+function makeAsphaltBumpTexture() {
+  return canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, w, h);
+    const rnd = mulberry32(33);
+    for (let i = 0; i < 9000; i++) {
+      const v = Math.floor(rnd() * 255);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.6)`;
+      ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
+    }
+  }, { aniso: 2 });
+}
+
+/** Superficie de la rampa: gris oscuro con chevrones amarillos que apuntan hacia delante (+v). */
+function makeRampTexture() {
+  return canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#31343d'; ctx.fillRect(0, 0, w, h);
+    const rnd = mulberry32(44);
+    for (let i = 0; i < 1500; i++) {
+      ctx.fillStyle = `rgba(255,255,255,${0.02 + rnd() * 0.05})`;
+      ctx.fillRect(rnd() * w, rnd() * h, 1.5, 1.5);
+    }
+    ctx.fillStyle = '#ffc61a';
+    for (let i = 0; i < 3; i++) {
+      const y = 36 + i * 80;
+      ctx.beginPath();
+      ctx.moveTo(w / 2, y - 30); ctx.lineTo(w - 22, y + 10); ctx.lineTo(w - 22, y + 36);
+      ctx.lineTo(w / 2, y - 2); ctx.lineTo(22, y + 36); ctx.lineTo(22, y + 10);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#ffc61a'; ctx.fillRect(0, 0, 10, h); ctx.fillRect(w - 10, 0, 10, h);
+  });
+}
+
+/** Franjas de peligro amarillo/negro para la cara trasera de la rampa. */
+function makeHazardTexture() {
+  return canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#ffc61a'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#16161c';
+    for (let i = -2; i < 6; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * 32, h); ctx.lineTo(i * 32 + 16, h); ctx.lineTo(i * 32 + 16 + h, 0); ctx.lineTo(i * 32 + h, 0);
+      ctx.closePath(); ctx.fill();
+    }
+  });
+}
+
 function makeStripeTexture(colorA, colorB) {
   return canvasTexture(64, 128, (ctx, w, h) => {
     ctx.fillStyle = colorA; ctx.fillRect(0, 0, w, h / 2);
@@ -158,6 +235,7 @@ export class Track {
     this._sampleCurve();
     this._makeBoostPads();
     this._makeItemBoxes();
+    this._makeRamps();
   }
 
   // ---------------------------------------------------------
@@ -374,7 +452,7 @@ export class Track {
     const rng = mulberry32(this.seed ^ 0x51ed270b);
     const rows = Math.max(8, Math.round(this.length / 170));
     this.boxes = [];
-    this.boxRespawn = 10;                         // segundos que tarda en reaparecer una caja
+    this.boxRespawn = 5;                          // Fase 1: las cajas reaparecen a los 5 s
     const o = {};
     for (let r = 0; r < rows; r++) {
       let s = (r + 0.5 + (rng() - 0.5) * 0.4) / rows;
@@ -391,15 +469,213 @@ export class Track {
     }
   }
 
+  // ---------------------------------------------------------
+  // 3c) Rampas de salto (Fase 1)
+  // ---------------------------------------------------------
+  /**
+   * Coloca 2–3 rampas en tramos rectos, lejos de la meta, de los turbos y de las filas de cajas.
+   * Usa su propio generador aleatorio (seed ^ constante): el circuito de una semilla no cambia.
+   * Tras cada rampa hay una fila de cajas en el aire (se recogen al saltar).
+   */
+  _makeRamps() {
+    const rng = mulberry32(this.seed ^ 0x3c6ef372);
+    const L = this.length, N = this.N;
+    this.ramps = [];
+    const want = L > 2100 ? 3 : 2;
+    const Lr = 10, Hr = 2.6, halfW = 5.2, taper = 1.5;
+    const dsAbs = (a, b) => { let d = a - b; d -= Math.round(d); return Math.abs(d) * L; };   // metros
+    const start = rng();
+    for (const maxTurn of [0.07, 0.13, 0.3]) {                 // se relaja el criterio de "recta" si hace falta
+      for (let k = 0; k < 140 && this.ramps.length < want; k++) {
+        const s = 0.08 + ((start + k * 0.0371) % 1) * 0.84;
+        const i0 = (((Math.floor(s * N) - 8) % N) + N) % N;
+        let turn = 0;
+        for (let q = 0; q < 4; q++) turn = Math.max(turn, Math.abs(this.turnAhead((i0 + q * 12) % N, 12)));
+        if (turn > maxTurn) continue;
+        const mid = s + 14 / L;
+        if (this.ramps.some((r) => dsAbs(r.s0, s) < 0.2 * L)) continue;
+        if (this.pads.some((p) => dsAbs(p.s, mid) < 32)) continue;
+        if (this.boxes.some((b) => dsAbs(b.s, mid) < 28)) continue;
+        const lat = (rng() > 0.5 ? 1 : -1) * (3.6 + rng() * 1.4);
+        this.ramps.push({ s0: s, lat, halfW, taper, Hr, Lr });
+      }
+    }
+    // filas de cajas aéreas justo después de cada rampa
+    const o = {};
+    for (const r of this.ramps) {
+      const sb = r.s0 + (r.Lr + 13) / L;
+      for (const dl of [-3.4, 0, 3.4]) {
+        this.pointAt(sb, r.lat + dl, o);
+        this.boxes.push({ s: sb, lat: r.lat + dl, x: o.x, y: o.y + 4.3, z: o.z, active: true, timer: 0, pop: 1, mesh: null, air: true });
+      }
+    }
+  }
+
+  /**
+   * Altura extra del terreno por una rampa en (s, lat): out.h (m) y out.dh (pendiente, m por m
+   * recorrido hacia delante). La cara trasera es vertical: al pasar la cresta el kart sale volando.
+   */
+  rampSample(s, lat, out = {}) {
+    out.h = 0; out.dh = 0;
+    const L = this.length;
+    for (const r of this.ramps) {
+      let ds = s - r.s0; ds -= Math.round(ds);
+      const u = (ds * L) / r.Lr;
+      if (u < 0 || u > 1) continue;
+      const k = Math.min(1, Math.max(0, (r.halfW - Math.abs(lat - r.lat)) / r.taper));
+      if (k <= 0) continue;
+      out.h = r.Hr * u * k;
+      out.dh = (r.Hr / r.Lr) * k;
+      break;
+    }
+    return out;
+  }
+
+  _buildRamps(theme) {
+    const group = new THREE.Group();
+    group.name = 'ramps';
+    if (!this.ramps.length) return group;
+    const L = this.length, NU = 10, NV = 16;
+    const tex = makeRampTexture();
+    const topMat = new THREE.MeshStandardMaterial({
+      map: tex, roughness: 0.62, metalness: 0.05, side: THREE.DoubleSide,
+      emissive: theme.rampEmissive || 0x000000, emissiveMap: tex,
+    });
+    const wallMat = new THREE.MeshStandardMaterial({ map: makeHazardTexture(), roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide });
+    const o = {};
+    for (const r of this.ramps) {
+      // superficie inclinada (misma función que la física → lo que se ve es lo que se pisa)
+      const pos = [], uv = [], idx = [];
+      for (let a = 0; a <= NU; a++) {
+        const u = a / NU, s = r.s0 + (u * r.Lr) / L;
+        for (let b = 0; b <= NV; b++) {
+          const dl = -r.halfW + (2 * r.halfW * b) / NV;
+          const k = Math.min(1, Math.max(0, (r.halfW - Math.abs(dl)) / r.taper));
+          this.pointAt(s, r.lat + dl, o);
+          pos.push(o.x, o.y + r.Hr * u * k + 0.03, o.z);
+          uv.push(b / NV, (u * r.Lr) / (2 * r.halfW));
+        }
+      }
+      for (let a = 0; a < NU; a++) for (let b = 0; b < NV; b++) {
+        const i00 = a * (NV + 1) + b, i10 = i00 + NV + 1, i01 = i00 + 1, i11 = i10 + 1;
+        idx.push(i00, i10, i01, i01, i10, i11);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const top = new THREE.Mesh(g, topMat);
+      top.castShadow = true; top.receiveShadow = true;
+      group.add(top);
+
+      // cara trasera vertical con franjas de peligro
+      const wp = [], wu = [], wi = [];
+      const sEnd = r.s0 + r.Lr / L;
+      for (let b = 0; b <= NV; b++) {
+        const dl = -r.halfW + (2 * r.halfW * b) / NV;
+        const k = Math.min(1, Math.max(0, (r.halfW - Math.abs(dl)) / r.taper));
+        this.pointAt(sEnd, r.lat + dl, o);
+        wp.push(o.x, o.y - 0.02, o.z, o.x, o.y + r.Hr * k + 0.03, o.z);
+        wu.push(b / NV * 3, 0, b / NV * 3, Math.max(0.05, k));
+      }
+      for (let b = 0; b < NV; b++) {
+        const a0 = b * 2, a1 = a0 + 1, a2 = a0 + 2, a3 = a0 + 3;
+        wi.push(a0, a1, a2, a2, a1, a3);
+      }
+      const wg = new THREE.BufferGeometry();
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
+      wg.setAttribute('uv', new THREE.Float32BufferAttribute(wu, 2));
+      wg.setIndex(wi);
+      wg.computeVertexNormals();
+      const wall = new THREE.Mesh(wg, wallMat);
+      wall.castShadow = true; wall.receiveShadow = true;
+      group.add(wall);
+    }
+    return group;
+  }
+
+  // ---------------------------------------------------------
+  // Neones del mundo nocturno: tiras emisivas sobre las barreras, resplandor en el
+  // borde del asfalto, postes y pórticos de luz.
+  // ---------------------------------------------------------
+  _buildNeon(H) {
+    const g = new THREE.Group();
+    g.name = 'neon';
+    const L = this.length;
+    const CY = 0x14f0ff, MG = 0xff2bd6;
+    const glowTex = canvasTexture(64, 4, (ctx, w, h) => {
+      const gr = ctx.createLinearGradient(0, 0, w, 0);
+      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,0.9)');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, w, h);
+    }, { repeat: false });
+    const solid = (c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false, side: THREE.DoubleSide });
+    const glow = (c) => new THREE.MeshBasicMaterial({
+      color: c, map: glowTex, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending,
+      depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    });
+    for (const sgn of [1, -1]) {
+      const c = sgn > 0 ? CY : MG;
+      const strip = new THREE.Mesh(this._ribbon(0, 1, sgn * (H + 0.1), sgn * (H + 1.1), 1.34), solid(c));
+      const inner = new THREE.Mesh(this._ribbon(0, 1, sgn * (H - 1.7), sgn * (H - 1.5), 0.1), solid(c));
+      const halo = new THREE.Mesh(this._ribbon(0, 1, sgn * (H - 4.2), sgn * (H - 1.5), 0.09), glow(c));
+      halo.renderOrder = 5;
+      g.add(strip, inner, halo);
+    }
+    // postes de luz cada ~55 m
+    const count = Math.floor(L / 55);
+    const pyl = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 6.5, 0.36),
+      new THREE.MeshBasicMaterial({ toneMapped: false }), count * 2);
+    const dummy = new THREE.Object3D(), col = new THREE.Color(), o = {};
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      for (const sgn of [1, -1]) {
+        this.pointAt(i / count, sgn * (H + 1.9), o);
+        dummy.position.set(o.x, o.y + 2.6, o.z);
+        dummy.rotation.set(0, o.heading, 0);
+        dummy.updateMatrix();
+        pyl.setMatrixAt(n, dummy.matrix);
+        pyl.setColorAt(n, col.set(sgn > 0 ? CY : MG));
+        n++;
+      }
+    }
+    pyl.instanceMatrix.needsUpdate = true;
+    if (pyl.instanceColor) pyl.instanceColor.needsUpdate = true;
+    g.add(pyl);
+    // pórticos de neón sobre la pista (lejos de las rampas)
+    const gates = [0.14, 0.31, 0.5, 0.68, 0.86];
+    for (const sg of gates) {
+      if (this.ramps.some((r) => { let d = sg - r.s0; d -= Math.round(d); return d * L > -30 && d * L < 70; })) continue;
+      this.pointAt(sg, 0, o);
+      const gate = new THREE.Group();
+      gate.position.set(o.x, o.y, o.z);
+      gate.rotation.y = o.heading;
+      const px = H + 1.9;
+      for (const sgn of [1, -1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 9, 0.5), solid(sgn > 0 ? CY : MG));
+        post.position.set(sgn * px, 4.2, 0);
+        gate.add(post);
+      }
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(px * 2, 0.45, 0.45), solid(0xffffff));
+      bar.position.set(0, 8.7, 0);
+      const bar2 = new THREE.Mesh(new THREE.BoxGeometry(px * 2, 0.22, 0.22), solid(MG));
+      bar2.position.set(0, 7.9, 0);
+      gate.add(bar, bar2);
+      g.add(gate);
+    }
+    return g;
+  }
+
   resetBoxes() {
     for (const b of this.boxes) { b.active = true; b.timer = 0; b.pop = 1; }
   }
 
   /**
-   * ¿Toca el kart (x,y,z) alguna caja activa? La caja desaparece 10 s.
-   * Devuelve true si recogió al menos una.
+   * ¿Toca el kart (x,y,z) alguna caja activa? La caja desaparece y reaparece a los 5 s.
+   * Solo se recoge si el kart puede llevar un objeto (canTake). Devuelve true si recogió una.
    */
-  collectBox(x, y, z) {
+  collectBox(x, y, z, canTake = true) {
+    if (!canTake) return false;
     let got = false;
     for (const b of this.boxes) {
       if (!b.active) continue;
@@ -407,6 +683,7 @@ export class Track {
       if (dx * dx + dz * dz < 2.6 * 2.6 && Math.abs(y + 1.0 - b.y) < 2.6) {
         b.active = false; b.timer = this.boxRespawn;
         got = true;
+        break;                                    // una sola caja por contacto
       }
     }
     return got;
@@ -547,8 +824,11 @@ export class Track {
     return g;
   }
 
-  /** Construye todo el circuito y devuelve un THREE.Group. */
-  build() {
+  /**
+   * Construye todo el circuito y devuelve un THREE.Group.
+   * theme (ver worlds.js → track): roadRough, neon, grassTint, rampEmissive, low (móvil).
+   */
+  build(theme = {}) {
     this._installFlatFrames();
     const group = new THREE.Group();
     group.name = 'track';
@@ -559,11 +839,19 @@ export class Track {
     const barrierTex = makeStripeTexture('#2e6bff', '#ffffff');
     const curbTex = makeStripeTexture('#e8262b', '#ffffff');
     this.grassTex = this.grassTex || makeGrassTexture();
+    this.grassTex.userData.keep = true;      // se reutiliza al cambiar de mundo (no se libera)
 
-    const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
-    const barrierMat = new THREE.MeshStandardMaterial({ map: barrierTex, roughness: 0.55, metalness: 0, side: THREE.DoubleSide });
-    const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.7, metalness: 0, side: THREE.DoubleSide });
-    const grassMat = new THREE.MeshStandardMaterial({ map: this.grassTex, roughness: 1, metalness: 0, side: THREE.DoubleSide });
+    // PBR: el asfalto lleva mapa de rugosidad (rodadas y pintura más lisas → brillo sutil) y relieve fino
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: roadTex, roughnessMap: makeRoadRoughnessTexture(), roughness: theme.roadRough ?? 1,
+      metalness: 0.04, side: THREE.DoubleSide,
+    });
+    if (!theme.low) { roadMat.bumpMap = makeAsphaltBumpTexture(); roadMat.bumpScale = 0.45; }
+    const barrierMat = new THREE.MeshStandardMaterial({ map: barrierTex, roughness: 0.42, metalness: 0.14, side: THREE.DoubleSide });
+    const curbMat = new THREE.MeshStandardMaterial({ map: curbTex, roughness: 0.62, metalness: 0.02, side: THREE.DoubleSide });
+    const grassMat = new THREE.MeshStandardMaterial({
+      map: this.grassTex, roughness: 1, metalness: 0, side: THREE.DoubleSide, color: new THREE.Color(theme.grassTint || '#ffffff'),
+    });
 
     // Asfalto
     const road = this._extrude(
@@ -624,6 +912,8 @@ export class Track {
     line.receiveShadow = true;
     group.add(line);
 
+    group.add(this._buildRamps(theme));
+    if (theme.neon) group.add(this._buildNeon(H));
     group.add(this._buildItemBoxes());
     group.add(this._buildArch());
     return group;

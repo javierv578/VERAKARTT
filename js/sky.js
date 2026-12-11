@@ -1,14 +1,12 @@
 // =========================================================
-// VERA KART — sky.js
-// Skybox procedural: esfera con shader (degradado azul estilo Mario Kart,
-// sol y nubes matemáticas generadas con ruido fBm). Sin imágenes externas.
+// VERA KART — sky.js  (Fase 1)
+// Skybox procedural con shader, parametrizado por mundo (día / atardecer / noche):
+// degradado de 3 colores, sol/luna con halo, nubes fBm y estrellas.
+// El shader pasa por el mismo tone mapping (ACES) y espacio de color que el resto
+// de la escena, así el horizonte se funde con la niebla sin costuras.
 // =========================================================
 
 import * as THREE from 'three';
-
-// Color del horizonte: se usa también como color de la niebla para que
-// el suelo lejano se funda con el cielo sin costuras.
-export const HORIZON_HEX = '#c7e6ff';
 
 const vertexShader = /* glsl */`
   varying vec3 vDir;
@@ -23,6 +21,15 @@ const fragmentShader = /* glsl */`
   varying vec3 vDir;
   uniform float uTime;
   uniform vec3 uSunDir;
+  uniform vec3 uHorizon;
+  uniform vec3 uMid;
+  uniform vec3 uTop;
+  uniform vec3 uSunColor;
+  uniform vec4 uSunParams;      // x = brillo del disco, y = nitidez, z = brillo del halo, w = potencia del halo
+  uniform vec3 uCloudLight;
+  uniform vec3 uCloudDark;
+  uniform float uCloudAmount;
+  uniform float uStars;
 
   float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -49,46 +56,81 @@ const fragmentShader = /* glsl */`
     vec3 d = normalize(vDir);
     float h = d.y;
 
-    vec3 horizon = vec3(0.780, 0.902, 1.000);   // #c7e6ff
-    vec3 mid     = vec3(0.360, 0.660, 0.980);
-    vec3 top     = vec3(0.100, 0.360, 0.880);
+    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
+    col = mix(col, uTop, smoothstep(0.22, 0.95, h));
+    if (h < 0.0) col = uHorizon;
 
-    vec3 col = mix(horizon, mid, smoothstep(0.0, 0.28, h));
-    col = mix(col, top, smoothstep(0.22, 0.95, h));
-    if (h < 0.0) col = horizon;
+    // Estrellas (solo de noche): rejilla esférica con parpadeo
+    if (uStars > 0.01 && h > 0.0) {
+      vec2 sp = vec2(atan(d.z, d.x) * 95.0, h * 170.0);
+      vec2 id = floor(sp);
+      vec2 f = fract(sp) - 0.5;
+      float r = hash(id);
+      vec2 off = (vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5) * 0.55;
+      float st = step(0.972, r) * smoothstep(0.30, 0.0, length(f - off));
+      st *= 0.55 + 0.45 * sin(uTime * 2.2 + r * 60.0);
+      col += vec3(0.85, 0.92, 1.0) * st * uStars * smoothstep(0.02, 0.22, h) * 1.6;
+    }
 
-    // Sol con halo
+    // Sol / luna con halo
     float sd = max(dot(d, normalize(uSunDir)), 0.0);
-    col += vec3(1.0, 0.93, 0.70) * (pow(sd, 900.0) * 2.0 + pow(sd, 14.0) * 0.20);
+    col += uSunColor * (pow(sd, uSunParams.y) * uSunParams.x + pow(sd, uSunParams.w) * uSunParams.z);
 
     // Nubes: se proyecta la dirección sobre un plano alto y se evalúa ruido fBm
     if (h > 0.0) {
       vec2 uv = d.xz / (h + 0.16) * 0.85 + vec2(uTime * 0.012, uTime * 0.004);
       float n = fbm(uv * 1.15);
-      float c = smoothstep(0.50, 0.80, n);
+      float c = smoothstep(0.50, 0.80, n) * uCloudAmount;
       float fade = smoothstep(0.0, 0.14, h);
-      vec3 shade = mix(vec3(0.74, 0.82, 0.96), vec3(1.0), smoothstep(0.45, 0.95, n));
-      col = mix(col, shade, c * fade * 0.96);
+      vec3 shade = mix(uCloudDark, uCloudLight, smoothstep(0.45, 0.95, n));
+      col = mix(col, shade, c * fade);
     }
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
 export class Sky {
-  constructor(sunDir) {
+  /** @param {number} radius  radio de la esfera (2600 para la escena; 100 para el mapa de entorno) */
+  constructor(radius = 2600) {
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader,
       uniforms: {
         uTime: { value: 0 },
-        uSunDir: { value: sunDir.clone().normalize() },
+        uSunDir: { value: new THREE.Vector3(0.5, 0.8, 0.4).normalize() },
+        uHorizon: { value: new THREE.Color('#c7e6ff') },
+        uMid: { value: new THREE.Color('#5ca8fa') },
+        uTop: { value: new THREE.Color('#1b5fe0') },
+        uSunColor: { value: new THREE.Color('#fff0c4') },
+        uSunParams: { value: new THREE.Vector4(2, 900, 0.2, 14) },
+        uCloudLight: { value: new THREE.Color('#ffffff') },
+        uCloudDark: { value: new THREE.Color('#bcd0f4') },
+        uCloudAmount: { value: 1 },
+        uStars: { value: 0 },
       },
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
     });
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(2600, 40, 24), this.material);
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 40, 24), this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1000;
+  }
+
+  /** Aplica los colores y parámetros de un mundo (ver worlds.js). */
+  setWorld(w) {
+    const u = this.material.uniforms, s = w.sky;
+    u.uSunDir.value.set(w.sunDir[0], w.sunDir[1], w.sunDir[2]).normalize();
+    u.uHorizon.value.set(s.horizon);
+    u.uMid.value.set(s.mid);
+    u.uTop.value.set(s.top);
+    u.uSunColor.value.set(s.sunColor);
+    u.uSunParams.value.set(s.sunCore, s.sunSharp, s.sunHalo, s.haloPow);
+    u.uCloudLight.value.set(s.cloudLight);
+    u.uCloudDark.value.set(s.cloudDark);
+    u.uCloudAmount.value = s.cloudAmount;
+    u.uStars.value = s.stars;
   }
 
   /** El cielo siempre se centra en la cámara (parece infinitamente lejano). */

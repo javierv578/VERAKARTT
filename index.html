@@ -67,6 +67,13 @@
       <div id="boost-bar"><div id="boost-fill"></div></div>
     </div>
 
+    <!-- Ranura de objeto (cajas "?"): ruleta → objeto. Se usa con E o con el botón táctil -->
+    <div id="item-slot" data-state="none">
+      <span id="item-icon">?</span>
+      <span id="item-name"></span>
+      <kbd class="item-key no-touch">E</kbd>
+    </div>
+
     <div id="countdown"></div>
     <div id="toast"></div>
     <div id="wrongway" class="hidden">¡SENTIDO CONTRARIO!</div>
@@ -85,7 +92,10 @@
         <button class="tbtn steer" data-touch="right" aria-label="Derecha">▶</button>
       </div>
       <div class="tc-right">
-        <button class="tbtn drift" data-touch="drift" aria-label="Derrapar">DERRAPE</button>
+        <div class="tc-row">
+          <button id="btn-item" class="tbtn item" data-touch="item" data-state="none" aria-label="Usar objeto">?</button>
+          <button class="tbtn drift" data-touch="drift" aria-label="Derrapar">DERRAPE</button>
+        </div>
         <div class="tc-pedals">
           <button class="tbtn brake" data-touch="brake" aria-label="Frenar">FRENO</button>
           <button class="tbtn gas" data-touch="gas" aria-label="Acelerar">ACELERAR</button>
@@ -127,6 +137,11 @@
         <span id="char-tag" class="char-tag"></span>
         <div id="char-dots" class="char-dots"></div>
       </div>
+      <div id="world-picker" class="world-picker" role="group" aria-label="Mundo">
+        <button class="world-chip" data-world="dia" type="button">☀️ <span>Día Soleado</span></button>
+        <button class="world-chip" data-world="atardecer" type="button">🌇 <span>Atardecer</span></button>
+        <button class="world-chip" data-world="noche" type="button">🌃 <span>Noche Neón</span></button>
+      </div>
       <div class="menu-buttons">
         <button id="btn-start" class="btn primary" disabled>¡A CORRER!</button>
         <button id="btn-newtrack" class="btn secondary" disabled>🎲 NUEVA PISTA</button>
@@ -139,9 +154,10 @@
         <div><kbd>S</kbd> <kbd>↓</kbd> Frenar / Reversa</div>
         <div><kbd>A</kbd> <kbd>←</kbd> <kbd>D</kbd> <kbd>→</kbd> Girar</div>
         <div><kbd>ESPACIO</kbd> Derrapar (mini-turbo al soltar)</div>
+        <div><kbd>E</kbd> Usar objeto (turbo · proyectil · trampa · estrella)</div>
         <div><kbd>◀</kbd> <kbd>▶</kbd> en el menú: cambiar personaje &nbsp; <kbd>R</kbd> Reposicionar &nbsp; <kbd>P</kbd> Pausa &nbsp; <kbd>M</kbd> Sonido</div>
       </div>
-      <div class="tip">Derrapa en las curvas cerradas para cargar mini-turbos. Pisa las flechas naranjas y atraviesa las cajas <b>?</b> para ganar turbo.</div>
+      <div class="tip">Derrapa en las curvas cerradas para cargar mini-turbos. Pisa las flechas naranjas, salta por las rampas y atraviesa las cajas <b>?</b> para conseguir un objeto.</div>
     </div>
   </div>
 

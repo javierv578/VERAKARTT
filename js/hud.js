@@ -1,9 +1,12 @@
 // =========================================================
-// VERA KART — hud.js  (v2.0)
+// VERA KART — hud.js  (Fase 1)
 // Interfaz: velocímetro dinámico, vueltas, posición, tiempo, récord,
-// minimapa (con cajas de objetos), cuenta atrás, avisos, confeti de
-// nuevo récord, selector de personaje y pantalla de resultados.
+// minimapa (con cajas de objetos y rampas), cuenta atrás, avisos, confeti de
+// nuevo récord, ranura de objeto (ruleta + animación), selector de personaje,
+// selector de mundo y pantalla de resultados.
 // =========================================================
+
+import { ITEM_DEFS } from './items.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -37,6 +40,11 @@ export class HUD {
     this.confetti = $('confetti');
     this.cctx = this.confetti.getContext('2d');
     this.pieces = [];
+    this.itemSlot = $('item-slot');
+    this.itemIcon = $('item-icon');
+    this.itemName = $('item-name');
+    this.itemBtn = $('btn-item');
+    this._itemId = null;
     this._confettiRunning = false;
     this._buildTicks();
     this._lastSpeed = -1;
@@ -86,6 +94,33 @@ export class HUD {
     if (rounded !== this._lastSpeed) { this.speedValue.textContent = rounded; this._lastSpeed = rounded; }
     this.speedo.classList.toggle('boosting', boosting);
     this.boostFill.style.width = `${Math.round(Math.max(0, Math.min(1, boostFrac)) * 100)}%`;
+  }
+
+  /**
+   * Ranura de objeto. state: 'none' (vacía) · 'roll' (ruleta girando) · 'have' (tienes el objeto id).
+   * Al conseguirlo se reproduce una animación rápida (pop + destello).
+   */
+  setItem(state, id) {
+    const slot = this.itemSlot;
+    if (!slot) return;
+    const def = ITEM_DEFS[id];
+    slot.dataset.state = state;
+    if (state === 'none') {
+      this.itemIcon.textContent = '?';
+      this.itemName.textContent = '';
+      this._itemId = null;
+    } else {
+      this.itemIcon.textContent = def ? def.icon : '?';
+      this.itemName.textContent = state === 'have' && def ? def.name : '';
+      if (state === 'have' && this._itemId !== id + '*') {
+        slot.classList.remove('pop'); void slot.offsetWidth; slot.classList.add('pop');
+      }
+      this._itemId = state === 'have' ? id + '*' : null;
+    }
+    if (this.itemBtn) {
+      this.itemBtn.textContent = state === 'none' ? '?' : (def ? def.icon : '?');
+      this.itemBtn.dataset.state = state;
+    }
   }
 
   setLap(cur, total) { this.lap.textContent = `${cur}/${total}`; }
@@ -207,6 +242,18 @@ export class HUD {
       }
       ctx.stroke();
     }
+    // rampas (trazo amarillo corto y grueso)
+    ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = 6; ctx.lineCap = 'butt';
+    for (const r of track.ramps || []) {
+      ctx.beginPath();
+      for (let k = 0; k <= 1; k++) {
+        const o = track.pointAt(r.s0 + (k * r.Lr) / track.length, r.lat);
+        const x = o.x * scale + ox, y = o.z * scale + oz;
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.lineCap = 'round';
     // meta
     const s0 = track.pointAt(0, 0);
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
@@ -248,6 +295,11 @@ export class HUD {
       `<span class="dot ${i === index ? 'on' : ''}"></span>`).join('');
     const card = $('char-card');
     card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
+  }
+
+  /** Marca el mundo activo en el selector del menú. */
+  setWorldActive(id) {
+    document.querySelectorAll('.world-chip').forEach((b) => b.classList.toggle('on', b.dataset.world === id));
   }
 
   setTrackInfo(seed, record) {

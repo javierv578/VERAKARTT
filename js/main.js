@@ -1,17 +1,20 @@
 // =========================================================
-// VERA KART — main.js
-// Punto de entrada: escena, luces, sombras, cámara de seguimiento,
-// carga de personajes (kart.glb / cangri.glb), menú 3D con selector,
-// bucle de juego, carrera, récords (localStorage) y controles táctiles.
+// VERA KART — main.js  (Fase 1)
+// Punto de entrada: renderer PBR (ACES + sRGB + sombras suaves), mundos (día /
+// atardecer / noche neón con niebla exponencial), cámara de seguimiento,
+// carga de personajes (kart.glb / cangri.glb), menú 3D con selector de personaje y mundo,
+// bucle de juego (saltos, objetos), carrera, récords (localStorage) y controles táctiles.
 // =========================================================
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
-import { Controls } from './controls.js';
+import { Controls, detectTouchDevice } from './controls.js';
 import { Track, mulberry32 } from './track.js';
-import { Sky, HORIZON_HEX } from './sky.js';
+import { Sky } from './sky.js';
+import { WORLDS, getWorld } from './worlds.js';
+import { ItemSystem } from './items.js';
 import { createGround, createMountains, createTrees } from './scenery.js';
 import { Kart, PHYS, resolveKartCollisions, collideWithGhosts, aiControl, wrapAngle } from './kart.js';
 import { Particles } from './effects.js';
@@ -64,7 +67,7 @@ if (location.protocol === 'file:') {
 // Almacenamiento local (récords, personaje y pista guardados)
 // ---------------------------------------------------------
 const LS_KEY = 'vera-kart-v2';
-let store = { seed: null, char: 'javier', records: {} };
+let store = { seed: null, char: 'javier', world: 'dia', records: {} };
 function loadStore() {
   try {
     const s = JSON.parse(localStorage.getItem(LS_KEY));
@@ -89,40 +92,91 @@ function getRecord() {
 // ---------------------------------------------------------
 // Renderer, escena y cámara
 // ---------------------------------------------------------
+// Móviles / tablets pequeñas: calidad reducida (menos resolución, sombras y árboles) para mantener los FPS.
+const LOW = detectTouchDevice() && Math.min(screen.width, screen.height) < 820;
+const QUALITY = { low: LOW };
+
 const canvas = $('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW ? 1.5 : 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;            // salida en sRGB (colores correctos)
+renderer.toneMapping = THREE.ACESFilmicToneMapping;          // aspecto cinematográfico (altas luces suaves)
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;            // sombras de bordes suaves
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(HORIZON_HEX);
-scene.fog = new THREE.Fog(HORIZON_HEX, 260, 2300);
+scene.background = new THREE.Color('#c7e6ff');
+scene.fog = new THREE.FogExp2('#c7e6ff', 0.0004);            // niebla exponencial (color y densidad por mundo)
 
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 5000);
 
 // ---------------------------------------------------------
 // Luces y sombras
 // ---------------------------------------------------------
-const SUN_OFFSET = new THREE.Vector3(60, 95, 45);
-const hemi = new THREE.HemisphereLight(0xbfe0ff, 0x4f7f38, 1.25);
+const sunOffset = new THREE.Vector3(60, 95, 45);             // posición del sol respecto al jugador (cambia con el mundo)
+const hemi = new THREE.HemisphereLight(0xbfe0ff, 0x4f7f38, 1.0);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff1d6, 2.7);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.9);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-const SH = 62;
+sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
+const SH = LOW ? 50 : 62;
 sun.shadow.camera.left = -SH; sun.shadow.camera.right = SH;
 sun.shadow.camera.top = SH; sun.shadow.camera.bottom = -SH;
-sun.shadow.camera.near = 10; sun.shadow.camera.far = 320;
+sun.shadow.camera.near = 10; sun.shadow.camera.far = 340;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.35;
 scene.add(sun, sun.target);
 
+// Luces de la noche (intensidad 0 de día: el número de luces no cambia, así no se recompilan los shaders)
+const HEAD_I = 850, GLOW_I = 70;
+const headlight = new THREE.SpotLight(0xfff0d0, 0, 130, 0.6, 0.7, 1.1);
+scene.add(headlight, headlight.target);
+const underglow = new THREE.PointLight(0x35e8ff, 0, 18, 1.5);
+scene.add(underglow);
+
 // ---------------------------------------------------------
-// Cielo procedural
+// Cielo procedural + mapa de entorno (reflejos PBR del cielo en asfalto, mar y karts)
 // ---------------------------------------------------------
-const sky = new Sky(SUN_OFFSET);
+const sky = new Sky(2600);
 scene.add(sky.mesh);
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envScene = new THREE.Scene();
+const envSky = new Sky(100);
+envScene.add(envSky.mesh);
+let envRT = null;
+
+let worldDef = getWorld(store.world);      // mundo activo (ver worlds.js)
+
+/** Aplica cielo, luces, niebla, exposición y reflejos del mundo activo. */
+function applyLighting() {
+  const W = worldDef;
+  const hz = new THREE.Color(W.sky.horizon);
+  scene.background.copy(hz);
+  scene.fog.color.copy(hz);
+  scene.fog.density = W.fog.density;
+  hemi.color.set(W.hemi.sky); hemi.groundColor.set(W.hemi.ground); hemi.intensity = W.hemi.intensity;
+  sun.color.set(W.sun.color); sun.intensity = W.sun.intensity;
+  sunOffset.set(W.sunDir[0], W.sunDir[1], W.sunDir[2]).normalize().multiplyScalar(130);
+  renderer.toneMappingExposure = W.exposure;
+  sky.setWorld(W);
+  envSky.setWorld(W);
+  envSky.material.uniforms.uTime.value = 4;
+  if (envRT) envRT.dispose();
+  envRT = pmrem.fromScene(envScene, 0.02, 0.1, 500);
+  scene.environment = envRT.texture;
+}
+
+/** Reflejos del entorno suaves: se ajusta la intensidad en todos los materiales PBR. */
+function applyEnvIntensity() {
+  const v = worldDef.envIntensity;
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      if (m && m.isMeshStandardMaterial) m.envMapIntensity = v;
+    }
+  });
+}
 
 // ---------------------------------------------------------
 // Sistemas
@@ -131,6 +185,18 @@ const controls = new Controls();
 const hud = new HUD();
 const audio = new AudioFX();
 const particles = new Particles(scene);
+const items = new ItemSystem({
+  scene,
+  getTrack: () => track,
+  getKarts: () => karts,
+  particles, audio, hud,
+  onHit: (k, kind) => {
+    if (!k.isPlayer) return;
+    audio.spinOut();
+    shake = Math.max(shake, 0.7);
+    hud.toast(kind === 'shell' ? '¡IMPACTO!' : '¡PATINAZO!');
+  },
+});
 
 // ---------------------------------------------------------
 // Estado global
@@ -156,7 +222,7 @@ let menuAngle = 0;
 let menuPop = 1;             // animación de "pop" al cambiar de personaje
 const dustAcc = new Map();
 
-const cam = { heading: 0, look: new THREE.Vector3(), fov: 60, init: false };
+const cam = { heading: 0, look: new THREE.Vector3(), fov: 60, init: false, boostK: 0 };
 
 // ---------------------------------------------------------
 // Carga de los modelos .glb (kart.glb es obligatorio)
@@ -251,7 +317,7 @@ function makeNameTag(text, color) {
   ctx.fillStyle = color; ctx.fillText(text, 128, 34);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }));
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
   spr.scale.set(3.4, 0.85, 1);
   spr.position.set(0, 3.7, 0);
   return spr;
@@ -357,27 +423,56 @@ function makePlatform() {
   return g;
 }
 
-function buildWorld(seed) {
+/** Libera los objetos 3D del decorado (la pista lógica `track` se conserva). */
+function disposeWorldMeshes() {
   for (const k of Object.keys(world)) {
     if (world[k]) { scene.remove(world[k]); disposeObject(world[k]); world[k] = null; }
   }
+}
+
+/** Construye pista 3D + suelo + árboles + montañas del mundo activo, sobre el `track` actual. */
+function buildScenery() {
+  const W = worldDef;
+  world.group = track.build(Object.assign({}, W.track, { low: LOW }));
+  world.ground = createGround(track, track.grassTex, W, QUALITY);
+  const rng = mulberry32(track.seed ^ 0xabcdef);
+  world.trees = createTrees(track, rng, W, QUALITY);
+  world.mountains = createMountains(track, rng, W);
+  world.platform = makePlatform();
+  world.platform.visible = mode === 'menu' || mode === 'loading';
+  scene.add(world.group, world.ground, world.trees, world.mountains, world.platform);
+  if (menuSpot) world.platform.position.set(menuSpot.x, menuSpot.y + 0.11, menuSpot.z);
+  applyEnvIntensity();
+}
+
+function buildWorld(seed) {
+  disposeWorldMeshes();
   track = new Track(seed);
   store.seed = track.seed;
   saveStore();
-  world.group = track.build();
-  world.ground = createGround(track, track.grassTex);
-  const rng = mulberry32(track.seed ^ 0xabcdef);
-  world.trees = createTrees(track, rng);
-  world.mountains = createMountains(track, rng);
-  world.platform = makePlatform();
-  scene.add(world.group, world.ground, world.trees, world.mountains, world.platform);
-  hud.initMinimap(track);
-
   // Punto de la pista donde gira el kart en el menú (justo antes del arco de salida)
   const o = track.pointAt(-16 / track.length, 0);
   menuSpot = { x: o.x, y: o.y, z: o.z, tx: o.tx, tz: o.tz, lx: o.lx, lz: o.lz };
-  world.platform.position.set(o.x, o.y + 0.11, o.z);
+  buildScenery();
+  hud.initMinimap(track);
   net.setRoom(track.seed);          // online: cada pista es una sala
+}
+
+/** Cambia de mundo (día / atardecer / noche): mismo circuito, otro cielo, luz, niebla y decorado. */
+function setWorld(id) {
+  worldDef = getWorld(id);
+  store.world = worldDef.id;
+  saveStore();
+  applyLighting();
+  disposeWorldMeshes();
+  buildScenery();
+  hud.setWorldActive(worldDef.id);
+}
+
+function initialWorldId() {
+  const q = (new URLSearchParams(location.search).get('world') || '').toLowerCase();
+  const alias = { dia: 'dia', day: 'dia', sol: 'dia', atardecer: 'atardecer', sunset: 'atardecer', noche: 'noche', night: 'noche', neon: 'noche' };
+  return alias[q] || (WORLDS.some((w) => w.id === store.world) ? store.world : 'dia');
 }
 
 function initialSeed() {
@@ -411,6 +506,7 @@ function createKarts() {
   });
   player.slot = CONFIG.PLAYER_SLOT;
   karts.forEach((k) => scene.add(k.root));
+  applyEnvIntensity();
   hud.setPilot(me.name);
 }
 
@@ -427,6 +523,7 @@ function resetKarts() {
     k.syncVisual(0.016);
   }
   track.resetBoxes();
+  items.reset();
   raceTime = 0;
   player.lapStart = 0;
   player.bestLap = Infinity;
@@ -513,14 +610,16 @@ function updateChaseCamera(dt, k) {
   }
   cam.heading += wrapAngle(targetH - cam.heading) * (1 - Math.exp(-5 * dt));
 
-  const dist = CHASE_DIST + speedNorm * 0.8;
+  // Turbo de objeto: la cámara se aleja un poco y abre el campo de visión
+  cam.boostK += ((k.megaTime > 0 ? 1 : 0) - cam.boostK) * (1 - Math.exp(-5 * dt));
+  const dist = CHASE_DIST + speedNorm * 0.8 + cam.boostK * 1.3;
   const height = CHASE_HEIGHT + speedNorm * 0.3;
   const dx = k.x - Math.sin(cam.heading) * dist;
   const dz = k.z - Math.cos(cam.heading) * dist;
   const dy = k.y + height;
 
   // Lerp con retardo: a más velocidad, más se "estira" la cámara hacia atrás → sensación de velocidad
-  const kxz = 1 - Math.exp(-9 * dt), ky = 1 - Math.exp(-6 * dt);
+  const kxz = 1 - Math.exp(-9 * dt), ky = 1 - Math.exp(-(k.grounded ? 6 : 3) * dt);   // en el aire la cámara sube más despacio
   camera.position.x += (dx - camera.position.x) * kxz;
   camera.position.z += (dz - camera.position.z) * kxz;
   camera.position.y += (dy - camera.position.y) * ky;
@@ -536,8 +635,8 @@ function updateChaseCamera(dt, k) {
   cam.look.lerp(lt, 1 - Math.exp(-12 * dt));
   camera.lookAt(cam.look);
 
-  const targetFov = 58 + speedNorm * 15 + (k.boosting ? 9 : 0);
-  cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-4 * dt));
+  const targetFov = 58 + speedNorm * 15 + (k.boosting ? 9 : 0) + (k.megaTime > 0 ? 17 : 0) + (k.starTime > 0 ? 4 : 0);
+  cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-(k.megaTime > 0 ? 7 : 4) * dt));
   if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
 }
 
@@ -764,14 +863,18 @@ const ZERO_INPUT = { throttle: 0, brake: 0, steer: 0, drift: false };
 
 function kartEvents(k) {
   const ev = k.events;
-  if (ev.boxBoost) {
-    // chispas de colores al romper una caja de objetos
+  if (ev.itemBox) {
+    // chispas de colores al romper una caja → ruleta de objeto (ver items.js)
     for (let i = 0; i < 16; i++) particles.spark(k.x, k.y + 1.3, k.z, 2);
-    if (k.isPlayer) {
-      audio.boost();
-      shake = Math.max(shake, 0.3);
-      if (mode === 'racing') hud.toast('¡CAJA! MINI-TURBO');
+    items.onBox(k);
+  }
+  if (ev.jump > 0 && k.isPlayer) { audio.jump(); shake = Math.max(shake, 0.2); }
+  if (ev.land > 0) {
+    for (let i = 0; i < 10; i++) {
+      const [wx, wz] = rearWorld(k, (i % 2 ? 1 : -1) * 0.9, 0);
+      particles.dust(wx, k.y, wz, k.vx * 0.3, k.vz * 0.3);
     }
+    if (k.isPlayer) { audio.land(ev.land); shake = Math.max(shake, clamp(ev.land / 32, 0.12, 0.55)); }
   }
   if (!k.isPlayer) return;
   if (ev.hit > 0) {
@@ -804,6 +907,10 @@ function stepGame(dt) {
   const running = mode === 'racing' || mode === 'finished';
   if (running) raceTime += dt;
 
+  // Usar el objeto (E / botón táctil). La pulsación se consume siempre para que no quede pendiente.
+  const wantItem = controls.consumeItem();
+  if (wantItem && mode === 'racing') items.use(player);
+
   // ----- Física con subpasos fijos para mayor estabilidad -----
   const steps = Math.max(1, Math.ceil(dt / (1 / 90)));
   const sdt = dt / steps;
@@ -824,6 +931,7 @@ function stepGame(dt) {
     if (running && net.minimap.length) collideWithGhosts(player, net.minimap);   // choques con rivales online
   }
   track.updateBoxes(dt, time);
+  items.update(dt, mode === 'racing');
 
   // ----- Vueltas, meta, IA atascada -----
   for (const k of karts) {
@@ -857,7 +965,7 @@ function stepGame(dt) {
 
   // ----- HUD -----
   const kmh = Math.abs(player.forwardSpeed) * PHYS.KMH;
-  hud.setSpeed(kmh, player.boosting, player.boostTime / 1.6);
+  hud.setSpeed(kmh, player.boosting, player.boostFrac);
   hud.setTime(player.finished ? player.finishTime : Math.max(0, raceTime));
   hud.setLap(clamp(player.lap + 1, 1, CONFIG.LAPS), CONFIG.LAPS);
   hud.setPos(player.finished ? playerFinishPlace : rankOf(player));
@@ -910,10 +1018,21 @@ function frame() {
 
   // la luz y las sombras siguen al jugador
   if (player) {
-    sun.position.set(player.root.position.x + SUN_OFFSET.x, player.root.position.y + SUN_OFFSET.y, player.root.position.z + SUN_OFFSET.z);
-    sun.target.position.copy(player.root.position);
+    const pp = player.root.position;
+    sun.position.set(pp.x + sunOffset.x, pp.y + sunOffset.y, pp.z + sunOffset.z);
+    sun.target.position.copy(pp);
     sun.target.updateMatrixWorld();
+    // noche: faros delanteros y luz de neón bajo el kart (de día/tarde la intensidad es 0)
+    const hy = player.root.rotation.y, fx = Math.sin(hy), fz = Math.cos(hy);
+    headlight.intensity = mode === 'menu' ? 0 : HEAD_I * worldDef.lights.head;
+    headlight.position.set(pp.x + fx * 0.9, pp.y + 1.5, pp.z + fz * 0.9);
+    headlight.target.position.set(pp.x + fx * 26, pp.y - 0.4, pp.z + fz * 26);
+    headlight.target.updateMatrixWorld();
+    underglow.intensity = GLOW_I * worldDef.lights.glow;
+    underglow.position.set(pp.x, pp.y + 0.5, pp.z);
+    underglow.color.setHSL(0.5 + 0.18 * (0.5 + 0.5 * Math.sin(time * 0.8)), 1, 0.55);
   }
+  if (world.ground && world.ground.userData.update) world.ground.userData.update(time);   // oleaje del mar
   // rivales online: visibles solo fuera del menú, con interpolación suave
   net.setVisible(mode !== 'menu' && mode !== 'loading');
   net.update(dt);
@@ -967,7 +1086,7 @@ $('btn-mute').addEventListener('click', toggleMute);
 $('btn-invite').addEventListener('click', async () => {
   // Enlace de la pista actual: quien lo abra juega en la misma sala online
   const base = CFG.publicUrl || (location.protocol.startsWith('http') ? location.origin + location.pathname : '');
-  const link = (base || '') + '?seed=' + track.seed;
+  const link = (base || '') + '?seed=' + track.seed + '&world=' + worldDef.id;
   const btn = $('btn-invite');
   const old = btn.textContent;
   try {
@@ -979,6 +1098,14 @@ $('btn-invite').addEventListener('click', async () => {
   }
   setTimeout(() => { btn.textContent = old; }, 1800);
 });
+document.querySelectorAll('.world-chip').forEach((b) => b.addEventListener('click', async () => {
+  if (mode !== 'menu' || b.dataset.world === worldDef.id) return;
+  hud.setWorldActive(b.dataset.world);                       // respuesta inmediata en el botón
+  await new Promise((r) => setTimeout(r, 30));
+  setWorld(b.dataset.world);
+  audio.init();
+  audio.beep(520, 0.08, 'triangle', 0.25);
+}));
 $('btn-pause').addEventListener('click', pauseGame);
 $('btn-reset').addEventListener('click', respawnPlayer);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
@@ -1013,7 +1140,11 @@ async function init() {
   await new Promise((r) => setTimeout(r, 30));
 
   selected = Math.max(0, available.findIndex((c) => c.id === store.char));
+  worldDef = getWorld(initialWorldId());
+  store.world = worldDef.id;
+  applyLighting();
   buildWorld(initialSeed());
+  hud.setWorldActive(worldDef.id);
   createKarts();
   resetKarts();
   setMenuScene(true);
@@ -1032,6 +1163,8 @@ window.__VERA_KART__ = {
   get track() { return track; },
   get karts() { return karts; },
   get store() { return store; },
+  get worldId() { return worldDef.id; },
+  items, setWorld, renderer, scene, camera, sun, hemi, headlight,
   controls,
   net,
   startRace,
